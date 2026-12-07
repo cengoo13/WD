@@ -6,6 +6,8 @@
   const MU = node ? require('./engine/music') : globalThis.MUSIC;
   const Story = node ? require('./story') : globalThis.Story;
   const { m, makeClock } = MU;
+  // recorded voices (python3 voice_tts.py writes voices.js); NO_VOICES=1 lays the film out without them
+  const VOICES = node ? (process.env.NO_VOICES ? null : (() => { try { return require('./voices'); } catch (e) { return null; } })()) : (globalThis.VOICES || null);
 
   const FPS = 30;
   const FORMAT = U.pickFormat('9:16');
@@ -29,7 +31,7 @@
     { mood: 'tension', act: 'toFlowers', dur: 2.4, sfx: [{ kind: 'whoosh', at: 0.1, len: 0.8 }] },
     { id: 'buyuk1', who: 'buyuk', say: 'Ben en büyüğüm! Suyun çoğu benim olmalı!' },
     { id: 'kucuk1', who: 'kucuk', say: 'Ama benim de suya ihtiyacım var!' },
-    { mood: 'think', id: 'hmm', who: 'damla', say: 'Hmm... En büyük olan, en çok mu almalı?' },
+    { mood: 'think', id: 'hmm', who: 'damla', say: 'Hmm... En büyük olan, en çok mu almalı?', tts: 'Hımm... En büyük olan, en çok mu almalı?' },
     { act: 'wrong', dur: 2.0 },
     { act: 'notice', dur: 2.8, sfx: [{ kind: 'pop', at: 0.5, p: 500 }, { kind: 'gasp', at: 1.3 }] },
     { id: 'dakika', who: 'damla', say: 'Bir dakika! Herkesin suya ihtiyacı var.' },
@@ -42,8 +44,8 @@
     { id: 'tesekkur', who: 'kucuk', say: 'Teşekkür ederim Damla!' },
     { id: 'mutlu', who: 'buyuk', say: 'Paylaşınca ikimiz de mutlu olduk!' },
     { mood: 'end', id: 'adalet', who: 'damla', say: 'Adalet, herkese hakkını vermek ve ihtiyaçları da gözetmektir!' },
-    { act: 'value', dur: 7.0, sfx: [{ kind: 'chime', at: 0.0 }, { kind: 'sparkle', at: 1.6 }] },
-  ], { speakers: SPEAKERS });
+    { act: 'value', dur: 8.6, sfx: [{ kind: 'chime', at: 0.0 }, { kind: 'sparkle', at: 1.6 }] },
+  ], { speakers: SPEAKERS, voices: VOICES });
 
   const { lines, beats, moods, syl } = story;
   const DURATION = story.DURATION;
@@ -82,5 +84,11 @@
     EPISODE: { ep: 'BÖLÜM 1', value: 'Adalet', sub: 'Herkesin Hakkı Var', color: '#E07A2E',
       lesson: 'Adalet, herkesin hakkını korumaktır.', question: 'Sen olsan suyu nasıl paylaşırdın?' },
   };
+  // Damla reads the title, the lesson and the question aloud
+  SCORE.NARR = Story.narration(VOICES, [
+    { who: 'damla', text: 'Damla ile Değerlerimizi Öğreniyoruz! Birinci bölüm: Adalet!', at: B.title.t0 + 0.3 },
+    { who: 'damla', text: SCORE.EPISODE.lesson, at: B.value.t0 + 0.5 },
+    { who: 'damla', text: SCORE.EPISODE.question, after: 0.6 },
+  ]);
   if (node) module.exports = SCORE; else globalThis.SCORE = SCORE;
 })();

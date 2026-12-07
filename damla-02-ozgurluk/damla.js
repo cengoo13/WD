@@ -32,6 +32,20 @@
   };
   // mouth openness from the babble syllables of one speaker (pure function of t)
   D.mouthFrom = (syl, who, t) => {
+    // a real voice: the mouth follows the loudness of the recording (30 values a second)
+    const S0 = globalThis.SCORE;
+    const L = S0 && S0.lines && [...S0.lines, ...(S0.NARR || [])];
+    if (L && L.some((l) => l.voice)) {
+      for (const l of L) {
+        if (l.who !== who || !l.voice) continue;
+        const a = t - l.voice.at;
+        if (a < 0 || a > l.voice.dur) continue;
+        const f = a * 30, i = Math.floor(f), e = l.voice.env;
+        const v = (e[i] || 0) * (1 - (f - i)) + (e[i + 1] || 0) * (f - i);
+        return Math.min(1, v * 1.15);
+      }
+      return 0;
+    }
     let o = 0;
     for (const s of syl) {
       if (s.who !== who) continue;
@@ -44,6 +58,17 @@
   };
   const round = (s) => (s.match(/[oöuü]/) ? 1 : 0);
   D.mouthShape = (syl, who, t) => { // 0 = wide vowel, 1 = rounded
+    const S0 = globalThis.SCORE;
+    const L = S0 && S0.lines && [...S0.lines, ...(S0.NARR || [])];
+    if (L && L.some((l) => l.voice)) {
+      for (const l of L) if (l.who === who && l.voice && t >= l.voice.at && t <= l.voice.at + l.voice.dur) {
+        // follow the text's vowels across the recording
+        const vs = (l.text.match(/[aeıioöuü]/gi) || ['a']);
+        const k = Math.min(vs.length - 1, Math.floor(((t - l.voice.at) / l.voice.dur) * vs.length));
+        return /[oöuü]/i.test(vs[k]) ? 1 : 0;
+      }
+      return 0;
+    }
     let best = null;
     for (const s of syl) if (s.who === who && t >= s.t - 0.02 && t <= s.t + 0.2) best = s;
     return best ? round(best.v) : 0;
@@ -287,7 +312,9 @@
       const h = (0.08 + 0.22 * open) * R;
       ctx.save();
       ctx.beginPath();
-      if (smile >= 0) {
+      if (rnd > 0.5) {
+        ctx.ellipse(0, my + h * 0.35, Math.max(w * 1.15, 0.13 * R), h * 0.6 + 0.03 * R, 0, 0, Math.PI * 2);
+      } else if (smile >= 0) {
         ctx.moveTo(-w, my - 0.02 * R);
         ctx.quadraticCurveTo(0, my - 0.02 * R - 0.04 * R * smile * (1 - rnd), w, my - 0.02 * R);
         ctx.bezierCurveTo(w, my + h * 0.9, -w, my + h * 0.9, -w, my - 0.02 * R);
@@ -296,11 +323,11 @@
       }
       ctx.closePath();
       ctx.fillStyle = '#5A1A2E'; ctx.fill();
+      ctx.strokeStyle = D.INK; ctx.lineWidth = 4; ctx.stroke();
       ctx.clip();
       ctx.fillStyle = '#FF8A9A'; ctx.beginPath(); ctx.ellipse(0, my + h * 0.75, w * 0.7, h * 0.45, 0, 0, TAU); ctx.fill();
       if (smile >= 0 && rnd < 0.5) { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(-w * 0.7, my - 0.05 * R, w * 1.4, 0.06 * R); }
       ctx.restore();
-      ctx.strokeStyle = D.INK; ctx.lineWidth = 4; ctx.stroke();
     }
   };
 

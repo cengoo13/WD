@@ -11,7 +11,7 @@
   const readTime = (text) => Math.min(6.4, Math.max(2.4, 1.5 + wordsOf(text).length * 0.42));
 
   // items: [{ id?, say, who, dur?, gap?, mood? } | { id, act, dur, gap?, mood?, sfx? } | { mood }]
-  function build(items, { start = 0, tail = 0, speakers = {} } = {}) {
+  function build(items, { start = 0, tail = 0, speakers = {}, voices = null } = {}) {
     let t = start;
     const lines = [], beats = {}, moods = [], syl = [], sfx = [];
     let mood = null;
@@ -20,8 +20,11 @@
       if (it.gap) t += it.gap;
       if (it.mood && it.mood !== mood) { mood = it.mood; moods.push({ t, mood }); }
       if (it.say !== undefined) {
-        const dur = it.dur || readTime(it.say);
-        const line = { id: it.id, t, end: t + dur, who: it.who, text: it.say, act: it.do || null };
+        const v = voices && voices[it.who + '|' + it.say];
+        const LEAD = 0.25; // the voice starts once the bubble has popped
+        const dur = Math.max(it.dur || readTime(it.say), v ? LEAD + v.dur + 0.65 : 0);
+        const line = { id: it.id, t, end: t + dur, who: it.who, text: it.say, tts: it.tts || null, act: it.do || null };
+        if (v) line.voice = { file: v.file, at: t + LEAD, dur: v.dur, env: v.env };
         lines.push(line);
         if (it.id) beats[it.id] = { t0: t, t1: t + dur };
         // babble syllables: one per vowel, ~6.5 a second, starting 0.15 s after the bubble pops
@@ -48,6 +51,20 @@
   // mood at time t (used by song.js for the arrangement and by film.js for light)
   const moodAt = (moods, t) => { let m = moods[0] ? moods[0].mood : 'happy'; for (const x of moods) if (x.t <= t + 1e-6) m = x.mood; return m; };
 
-  const Story = { build, readTime, moodAt, wordsOf };
+  // narration outside the bubbles (title, lesson, question): [{ who, text, at } | { who, text, after }]
+  function narration(voices, list) {
+    const out = []; let t = 0;
+    for (const n of list) {
+      const v = voices && voices[n.who + '|' + n.text];
+      const at = n.at !== undefined ? n.at : t + (n.after || 0);
+      const item = { who: n.who, text: n.text, t: at };
+      if (v) item.voice = { file: v.file, at, dur: v.dur, env: v.env };
+      t = at + (v ? v.dur : 2.5);
+      out.push(item);
+    }
+    return out;
+  }
+
+  const Story = { build, narration, readTime, moodAt, wordsOf };
   if (node) module.exports = Story; else globalThis.Story = Story;
 })();

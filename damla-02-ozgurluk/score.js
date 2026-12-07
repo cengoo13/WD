@@ -5,6 +5,8 @@
   const MU = node ? require('./engine/music') : globalThis.MUSIC;
   const Story = node ? require('./story') : globalThis.Story;
   const { m, makeClock } = MU;
+  // recorded voices (python3 voice_tts.py writes voices.js); NO_VOICES=1 lays the film out without them
+  const VOICES = node ? (process.env.NO_VOICES ? null : (() => { try { return require('./voices'); } catch (e) { return null; } })()) : (globalThis.VOICES || null);
 
   const FPS = 30;
   const FORMAT = U.pickFormat('9:16');
@@ -44,8 +46,8 @@
     { act: 'friends', dur: 4.2, sfx: [{ kind: 'splash', at: 0.4, pan: -0.3 }, { kind: 'splash', at: 1.6, pan: 0.3 }, { kind: 'sparkle', at: 2.4 }] },
     { mood: 'end', id: 'ozgurluk', who: 'damla', say: 'Özgürlük, seçim yapabilmektir.' },
     { id: 'zarar', who: 'damla', say: 'Ama seçimlerimizle başkalarına zarar vermemeliyiz!' },
-    { act: 'value', dur: 7.0, sfx: [{ kind: 'chime', at: 0.0 }, { kind: 'sparkle', at: 1.6 }] },
-  ], { speakers: SPEAKERS });
+    { act: 'value', dur: 8.6, sfx: [{ kind: 'chime', at: 0.0 }, { kind: 'sparkle', at: 1.6 }] },
+  ], { speakers: SPEAKERS, voices: VOICES });
 
   const { lines, beats, moods, syl } = story;
   const DURATION = story.DURATION;
@@ -74,5 +76,11 @@
     EPISODE: { ep: 'BÖLÜM 2', value: 'Özgürlük', sub: 'Kendi Yolumu Seçiyorum', color: '#2E8BC9',
       lesson: 'Özgürlük, sorumlulukla güzelleşir.', question: 'Bugün sen neyi kendin seçtin?' },
   };
+  // Damla reads the title, the lesson and the question aloud
+  SCORE.NARR = Story.narration(VOICES, [
+    { who: 'damla', text: 'Damla ile Değerlerimizi Öğreniyoruz! İkinci bölüm: Özgürlük!', at: B.title.t0 + 0.3 },
+    { who: 'damla', text: SCORE.EPISODE.lesson, at: B.value.t0 + 0.5 },
+    { who: 'damla', text: SCORE.EPISODE.question, after: 0.6 },
+  ]);
   if (node) module.exports = SCORE; else globalThis.SCORE = SCORE;
 })();

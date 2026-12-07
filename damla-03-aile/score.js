@@ -5,6 +5,8 @@
   const MU = node ? require('./engine/music') : globalThis.MUSIC;
   const Story = node ? require('./story') : globalThis.Story;
   const { m, makeClock } = MU;
+  // recorded voices (python3 voice_tts.py writes voices.js); NO_VOICES=1 lays the film out without them
+  const VOICES = node ? (process.env.NO_VOICES ? null : (() => { try { return require('./voices'); } catch (e) { return null; } })()) : (globalThis.VOICES || null);
 
   const FPS = 30;
   const FORMAT = U.pickFormat('9:16');
@@ -46,8 +48,8 @@
     { id: 'destek', who: 'baba', say: 'Zor zamanlarda birbirimize destek oluruz.' },
     { act: 'home', dur: 2.4, sfx: [{ kind: 'magic', at: 0.1 }] },
     { mood: 'end', id: 'aile', who: 'damla', say: 'Aile, birbirimizi sevdiğimiz, koruduğumuz ve desteklediğimiz yerdir!' },
-    { act: 'value', dur: 7.0, sfx: [{ kind: 'chime', at: 0.0 }, { kind: 'sparkle', at: 1.6 }] },
-  ], { speakers: SPEAKERS });
+    { act: 'value', dur: 8.6, sfx: [{ kind: 'chime', at: 0.0 }, { kind: 'sparkle', at: 1.6 }] },
+  ], { speakers: SPEAKERS, voices: VOICES });
 
   const { lines, beats, moods, syl } = story;
   const DURATION = story.DURATION;
@@ -74,5 +76,11 @@
     EPISODE: { ep: 'BÖLÜM 3', value: 'Aile Bütünlüğü', sub: 'Birlikte Daha Güçlüyüz', color: '#D94A5A',
       lesson: 'Ailede sevgi ve dayanışma bizi güçlendirir.', question: 'Sen bugün ailene nasıl destek oldun?' },
   };
+  // Damla reads the title, the lesson and the question aloud
+  SCORE.NARR = Story.narration(VOICES, [
+    { who: 'damla', text: 'Damla ile Değerlerimizi Öğreniyoruz! Üçüncü bölüm: Aile bütünlüğü!', at: B.title.t0 + 0.3 },
+    { who: 'damla', text: SCORE.EPISODE.lesson, at: B.value.t0 + 0.5 },
+    { who: 'damla', text: SCORE.EPISODE.question, after: 0.6 },
+  ]);
   if (node) module.exports = SCORE; else globalThis.SCORE = SCORE;
 })();

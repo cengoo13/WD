@@ -92,7 +92,21 @@ module.exports = function renderSong(sc, outDir) {
 
   // ---------- babble voices: one blip per syllable ----------
   const SYL = { a: 'a', e: 'e', 'ı': 'e', i: 'e', o: 'o', 'ö': 'o', u: 'u', 'ü': 'u', 'â': 'a', 'î': 'e', 'û': 'u' };
+  // real voices: each line's recording, placed where its bubble speaks
+  const voiced = new Set();
+  for (const l of [...sc.lines, ...(sc.NARR || [])]) {
+    if (!l.voice) continue;
+    voiced.add(l.t);
+    const sp = sc.SPEAKERS[l.who] || {};
+    const v = MIX.loadAudio(path.join(outDir, '..', l.voice.file), { at: l.voice.at, gain: sp.vgain || 1 });
+    const n = Math.min(v.n, vox.n);
+    for (let i = Math.round(l.voice.at * SR); i < n; i++) {
+      vox.L[i] += v.L[i]; vox.R[i] += v.R[i];
+      verb.L[i] += v.L[i] * 0.06; verb.R[i] += v.R[i] * 0.06; // a touch of room
+    }
+  }
   for (const s of sc.syl) {
+    if (sc.lines.some((l) => l.voice && s.t >= l.t && s.t <= l.end)) continue; // voiced lines need no babble
     const sp = (sc.SPEAKERS[s.who]) || { pitch: 76 };
     const contour = Math.sin((s.i / Math.max(1, s.n - 1)) * Math.PI) * 2 - (s.i === s.n - 1 ? 2 : 0) + (s.q ? 3 : 0);
     const jitter = Math.round((U_hash(s.i, s.t) - 0.5) * 4);
@@ -130,13 +144,13 @@ module.exports = function renderSong(sc, outDir) {
 
   // ---------- mix ----------
   const musicBuses = [pad, bass, keys, bells, perc];
-  MIX.duck(musicBuses, vox, { depth: 0.45, attack: 0.03, release: 0.35, threshold: 0.01 });
+  MIX.duck(musicBuses, vox, { depth: 0.6, attack: 0.03, release: 0.35, threshold: 0.01 });
   const stems = {
     pad, bass, keys, bells, perc, fx, vox,
     verb: reverb(verb, { room: 0.82, damp: 0.35 }),
     dly: pingpong(dly, BEAT * 0.75, 0.35, 3500),
   };
-  const GAIN = Object.assign({ pad: 2.2, bass: 0.5, keys: 0.85, bells: 0.9, perc: 0.5, fx: 0.9, vox: 1.8, verb: 1, dly: 1 }, sc.GAIN || {});
+  const GAIN = Object.assign({ pad: 2.2, bass: 0.5, keys: 0.85, bells: 0.9, perc: 0.5, fx: 0.9, vox: 2.8, verb: 1, dly: 1 }, sc.GAIN || {});
   const mix = MIX.mixdown(stems, GAIN, { stemDir: process.env.STEMS ? outDir : null });
   MIX.highpass(mix, 30);
   MIX.fadeOut(mix, DURATION - 2.0, DURATION);
