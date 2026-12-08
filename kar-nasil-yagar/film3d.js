@@ -1,6 +1,6 @@
 // KAR NASIL YAĞAR? — the 3D film. Every frame is a pure function of t (window.renderAt(t)).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SC = globalThis.SCORE;
 const { T, BEAT, DURATION } = SC;
@@ -261,25 +261,34 @@ const tongueM = new THREE.MeshStandardMaterial({ color: '#ff7f8e', roughness: 0.
 const cheekM = new THREE.MeshStandardMaterial({ color: '#ff8fa3', roughness: 0.7, transparent: true, opacity: 0.75 });
 const smileM = new THREE.MeshStandardMaterial({ color: '#5a1a24', roughness: 0.5 });
 
-function makeFace(s = 1, { cheeks = true, pupil = pupilM } = {}) {
+// faces follow the reference: big glossy eyes with coloured irises, soft brows, a happy open smile
+const browM = new THREE.MeshStandardMaterial({ color: '#6b3f22', roughness: 0.6 });
+const irisCache = {};
+const irisMat = (c) => (irisCache[c] ||= new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.15, clearcoat: 1 }));
+function makeFace(s = 1, { iris = '#6b3a1c', brow = browM, cheeks = true, lashes = false } = {}) {
   const f = new THREE.Group();
   const eyes = [];
   for (const side of [-1, 1]) {
-    const e = new THREE.Group(); e.position.set(side * 0.21, 0.08, 0);
-    e.add(ball(0.14, eyeWhite, 0, 0, 0, 1, 1.2, 0.55));
-    e.add(ball(0.09, pupil, 0, -0.01, 0.06, 1, 1.15, 0.6));
-    e.add(ball(0.032, shineM, 0.03, 0.04, 0.115));
-    e.add(ball(0.015, shineM, -0.025, -0.04, 0.115));
+    const e = new THREE.Group(); e.position.set(side * 0.2, 0.08, 0);
+    e.add(ball(0.135, eyeWhite, 0, 0, 0, 1, 1.28, 0.55));
+    e.add(ball(0.095, irisMat(iris), side * 0.01, -0.02, 0.055, 1, 1.18, 0.55));
+    e.add(ball(0.052, pupilM, side * 0.01, -0.025, 0.088, 1, 1.15, 0.5));
+    e.add(ball(0.03, shineM, 0.03, 0.035, 0.11));
+    e.add(ball(0.014, shineM, -0.025, -0.06, 0.105));
+    if (lashes) { const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.05, 3, 6), pupilM); l.position.set(side * 0.12, 0.13, 0.03); l.rotation.z = -side * 0.9; e.add(l); }
     f.add(e); eyes.push(e);
+    const b = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 8, 16, 1.7), brow);
+    b.position.set(side * 0.2, 0.18, 0.04); b.rotation.z = Math.PI / 2 - 0.85 + side * 0.12; b.scale.set(1, 0.7, 1);
+    f.add(b);
   }
-  if (cheeks) for (const side of [-1, 1]) f.add(ball(0.075, cheekM, side * 0.34, -0.1, -0.01, 1.2, 0.7, 0.35));
+  if (cheeks) for (const side of [-1, 1]) f.add(ball(0.075, cheekM, side * 0.33, -0.1, -0.01, 1.2, 0.7, 0.35));
   const smile = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.018, 10, 24, Math.PI), smileM);
-  smile.rotation.z = Math.PI; smile.position.set(0, -0.08, 0.06); f.add(smile);
-  const open = new THREE.Group(); open.position.set(0, -0.13, 0.05);
-  const hm = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mouthM); hm.scale.set(1, 1, 0.45); open.add(hm);
-  const lid = new THREE.Mesh(new THREE.CircleGeometry(0.11, 24, 0, Math.PI), mouthM); lid.rotation.z = Math.PI; lid.position.z = 0.0; open.add(lid);
-  const tg = ball(0.055, tongueM, 0, -0.075, 0.02, 1.2, 0.6, 0.5); open.add(tg);
-  open.position.y = -0.06;
+  smile.rotation.z = Math.PI; smile.position.set(0, -0.08, 0.06); smile.visible = false; f.add(smile);
+  const open = new THREE.Group(); open.position.set(0, -0.12, 0.05);
+  const hm = new THREE.Mesh(new THREE.SphereGeometry(0.12, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mouthM); hm.scale.set(1.15, 1, 0.45); open.add(hm);
+  const lid = new THREE.Mesh(new THREE.CircleGeometry(0.12, 24, 0, Math.PI), mouthM); lid.rotation.z = Math.PI; lid.scale.x = 1.15; open.add(lid);
+  const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.025, 0.01), shineM); teeth.position.set(0, -0.012, 0.012); open.add(teeth);
+  open.add(ball(0.06, tongueM, 0, -0.08, 0.02, 1.25, 0.55, 0.5));
   f.add(open);
   f.scale.setScalar(s);
   f.userData = { eyes, smile, open };
@@ -297,6 +306,37 @@ function teardrop(R = 0.8, Hh = 1.0, m = 1.3, seg = 40) {
   for (let i = 0; i <= 40; i++) { const t = (i / 40) * Math.PI; pts.push(new THREE.Vector2(Math.max(1e-4, Math.sin(t) * Math.pow(Math.sin(t / 2), m) * R), Math.cos(t) * Hh)); }
   const g = new THREE.LatheGeometry(pts, seg); g.computeVertexNormals(); return g;
 }
+// a tube that tapers from r0 to r1 along a curve (hair strands, wisps, flames)
+function taperTube(points, r0, r1, seg = 40, rad = 12) {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const fr = curve.computeFrenetFrames(seg, false);
+  const pos = [], idx = [];
+  for (let i = 0; i <= seg; i++) {
+    const u = i / seg, p = curve.getPointAt(u), r = lerp(r0, r1, Math.pow(u, 0.9)) * Math.min(1, (u + 0.08) * 6);
+    for (let j = 0; j <= rad; j++) {
+      const a = (j / rad) * Math.PI * 2, n = fr.normals[i].clone().multiplyScalar(Math.cos(a)).add(fr.binormals[i].clone().multiplyScalar(Math.sin(a)));
+      pos.push(p.x + n.x * r, p.y + n.y * r, p.z + n.z * r);
+    }
+  }
+  for (let i = 0; i < seg; i++) for (let j = 0; j < rad; j++) { const a = i * (rad + 1) + j, b = a + rad + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+// a lumpy rock
+function rockGeo(seed, detail = 5) {
+  const g = mergeVertices(new THREE.IcosahedronGeometry(1, detail)); const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const v = V(p.getX(i), p.getY(i), p.getZ(i));
+    const n = Math.sin(v.x * 3.1 + seed) * Math.sin(v.y * 2.7 + seed * 2) * Math.sin(v.z * 3.3 + seed * 3);
+    v.multiplyScalar(1 + n * 0.12 + Math.sin(v.x * 9 + v.y * 7 + seed) * 0.02); p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals(); return g;
+}
+const fluff = (r, m, n, seed, x = 0, y = 0, z = 0, spread = 1) => { // a fluffy cloud of spheres
+  const g = new THREE.Group();
+  g.add(ball(r, m, 0, 0, 0));
+  for (let i = 0; i < n; i++) { const a = hash(seed + i) * Math.PI * 2, e = (hash(seed + i * 3) - 0.3) * 1.2; g.add(ball(r * (0.45 + hash(seed + i * 5) * 0.3), m, Math.cos(a) * r * 0.85 * spread, Math.sin(e) * r * 0.75, Math.sin(a) * r * 0.55)); }
+  g.position.set(x, y, z); return g;
+};
 
 class Char {
   constructor(name, opts = {}) {
@@ -306,83 +346,115 @@ class Char {
   }
   addFace(f, x, y, z) { f.position.set(x, y, z); this.body.add(f); this.face = f; return f; }
   addArms(m, y, x, z = 0, len, r) { for (const s of [-1, 1]) { const a = makeArm(m, s, len, r); a.position.set(s * x, y, z); this.body.add(a); this.arms.push(a); } }
+  addLegs(m, x, r = 0.1, len = 0.25, kneel = 0) {
+    for (const s of [-1, 1]) {
+      const l = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 12), m); l.position.set(s * x, r + len / 2 * (1 - kneel), kneel * 0.15); l.rotation.x = kneel * 1.4; l.castShadow = true; this.body.add(l);
+      this.body.add(ball(r * 1.3, m, s * x, r * 0.8, 0.12 + kneel * 0.3, 1, 0.7, 1.4));
+    }
+  }
 }
 
-// Güneş — the sun
+// Güneş — a warm yellow sun with soft petal rays, a body, arms and legs
 const gunes = new Char('gunes');
 {
-  const m = mat('#FFC83A', { emissive: col('#FF9F1C'), emissiveIntensity: 0.45, roughness: 0.5 });
-  const core = ball(1.15, m); core.castShadow = false; gunes.body.add(core);
-  const rays = new THREE.Group(); const rm = mat('#FFB12A', { emissive: col('#FF8A00'), emissiveIntensity: 0.4 });
-  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; const r = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.38, 6, 12), rm); r.position.set(Math.cos(a) * 1.55, Math.sin(a) * 1.55, -0.15); r.rotation.z = a - Math.PI / 2; rays.add(r); }
-  gunes.body.add(rays); gunes.rays = rays;
-  gunes.addFace(makeFace(1.65), 0, -0.02, 1.1);
+  const m = mat('#FFD43B', { emissive: col('#FFB000'), emissiveIntensity: 0.3, roughness: 0.55, sheen: 0.6, sheenColor: col('#fff3b0') });
+  const head = new THREE.Group(); head.position.y = 1.55; gunes.body.add(head); gunes.head = head;
+  head.add(ball(0.78, m));
+  const rays = new THREE.Group(); const rm = mat('#FFC61A', { emissive: col('#FFA000'), emissiveIntensity: 0.3, roughness: 0.55 });
+  const petal = teardrop(0.26, 0.42, 1.0, 24);
+  for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2 + 0.15; const r = new THREE.Mesh(petal, rm); r.position.set(Math.cos(a) * 1.0, Math.sin(a) * 1.0, -0.12); r.rotation.z = a - Math.PI / 2; r.scale.set(1, 1, 0.55); r.castShadow = true; rays.add(r); }
+  head.add(rays); gunes.rays = rays;
+  const face = makeFace(1.15, { iris: '#7a4519' }); face.position.set(0, -0.02, 0.72); head.add(face); gunes.face = face;
+  gunes.body.add(ball(0.42, m, 0, 0.62, 0, 1, 1.15, 0.9));
+  gunes.addArms(m, 0.9, 0.4, 0, 0.3, 0.09);
+  gunes.addLegs(m, 0.2, 0.11, 0.18);
 }
-// Su — a water drop
+// Su — a clear blue drop with a curled tip, sitting in a little splash
+const SUM = new THREE.MeshPhysicalMaterial({ color: '#3EA6FF', roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, opacity: 0.9, emissive: col('#0b5fb0'), emissiveIntensity: 0.12, envMapIntensity: 1.6, sheen: 0.3, sheenColor: col('#bfe6ff') });
 const su = new Char('su');
 {
-  const m = mat('#46B4FF', { roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.08, sheen: 0, emissive: col('#0d5fa8'), emissiveIntensity: 0.12, envMapIntensity: 1.4 });
-  const b = new THREE.Mesh(teardrop(0.78, 0.98, 1.25), m); b.position.y = 0.98; b.rotation.x = 0; b.castShadow = true; su.body.add(b);
-  const hl = ball(0.13, new THREE.MeshBasicMaterial({ color: '#e9f7ff', transparent: true, opacity: 0.85 }), -0.27, 1.22, 0.33, 0.7, 1.5, 0.4); su.body.add(hl);
-  su.addFace(makeFace(1.05), 0, 0.82, 0.62);
-  su.addArms(m, 0.75, 0.56, 0, 0.26, 0.06);
-  for (const s of [-1, 1]) su.body.add(ball(0.13, m, s * 0.26, 0.07, 0.1, 1.2, 0.6, 1.4));
+  const head = new THREE.Mesh(teardrop(0.6, 0.78, 1.15), SUM); head.position.y = 1.32; head.castShadow = true; su.body.add(head);
+  const curl = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.055, 10, 24, Math.PI * 1.2), SUM); curl.position.set(0.12, 2.06, 0); curl.rotation.z = -0.4; su.body.add(curl);
+  su.body.add(ball(0.11, new THREE.MeshBasicMaterial({ color: '#e9f7ff', transparent: true, opacity: 0.8 }), -0.25, 1.62, 0.3, 0.7, 1.5, 0.4));
+  su.addFace(makeFace(0.95, { iris: '#1d64d6' }), 0, 1.15, 0.55);
+  su.body.add(ball(0.38, SUM, 0, 0.45, 0, 1, 1.05, 0.9));
+  su.addArms(SUM, 0.66, 0.34, 0, 0.24, 0.065);
+  su.addLegs(SUM, 0.17, 0.1, 0.12);
 }
-// Rüzgâr — the wind: a breezy puff with swirls
+// Rüzgâr — a mint, translucent breeze spirit with long flowing hair and dancing leaves
+const RUZM = new THREE.MeshPhysicalMaterial({ color: '#9DEFE2', roughness: 0.3, clearcoat: 0.6, transparent: true, opacity: 0.88, emissive: col('#5fd6c4'), emissiveIntensity: 0.15, sheen: 0.8, sheenColor: col('#ffffff') });
 const ruzgar = new Char('ruzgar');
 {
-  const m = mat('#CFF4FF', { roughness: 0.5, sheen: 0.8, sheenColor: col('#ffffff') });
-  ruzgar.body.add(ball(0.78, m, 0, 0, 0, 1.12, 0.95, 0.9));
-  const sw = new THREE.Group(); const sm = mat('#9EE3FF', { roughness: 0.4 });
-  [[1.05, 0.11, 0, -0.1, -0.2, 0.3], [0.8, 0.09, -0.15, 0.45, -0.35, -0.4], [0.7, 0.08, 0.2, -0.5, -0.3, 0.9]].forEach(([r, tb, x, y, z, rz]) => { const t = new THREE.Mesh(new THREE.TorusGeometry(r, tb, 12, 48, Math.PI * 1.35), sm); t.position.set(x - 0.55, y, z); t.rotation.z = rz; t.castShadow = true; sw.add(t); });
-  ruzgar.body.add(sw); ruzgar.swirls = sw;
-  ruzgar.addFace(makeFace(1.05), 0.05, 0.02, 0.74);
-  ruzgar.addArms(m, -0.05, 0.8, 0, 0.22, 0.07);
+  ruzgar.body.add(ball(0.55, RUZM, 0, 0, 0, 1, 1.05, 0.95));
+  const hairM = new THREE.MeshPhysicalMaterial({ color: '#8FE6DC', roughness: 0.25, clearcoat: 0.8, transparent: true, opacity: 0.72, emissive: col('#6fdccc'), emissiveIntensity: 0.2, side: THREE.DoubleSide });
+  const hair = new THREE.Group();
+  for (let k = 0; k < 6; k++) {
+    const y0 = 0.35 - k * 0.12, sw = hash(k + 3) - 0.5;
+    const pts = [V(0.1, y0 + 0.15, -0.1), V(-0.6, y0 + 0.45 + sw * 0.3, -0.35), V(-1.3, y0 + 0.2 + sw * 0.6, -0.4), V(-1.9, y0 + 0.5 + sw, -0.3), V(-2.4 - k * 0.1, y0 + 0.1 + sw * 0.4, -0.25)];
+    const h = new THREE.Mesh(taperTube(pts, 0.26 - k * 0.015, 0.02, 40, 10), hairM); h.castShadow = true; hair.add(h);
+  }
+  ruzgar.body.add(hair); ruzgar.hair = hair;
+  const tail = new THREE.Mesh(taperTube([V(0, -0.35, 0), V(-0.15, -0.85, 0.05), V(-0.6, -1.15, 0), V(-1.15, -1.0, -0.1), V(-1.5, -0.7, -0.1)], 0.34, 0.02, 40, 12), RUZM); ruzgar.body.add(tail);
+  const leaves = new THREE.Group(); const lm = mat('#6CC24A', { roughness: 0.5 });
+  for (let i = 0; i < 9; i++) { const l = ball(0.09, lm, 0, 0, 0, 1.6, 0.35, 0.9); const a = (i / 9) * Math.PI * 2; l.position.set(-1.2 + Math.cos(a) * 1.5, 0.2 + Math.sin(a * 2) * 0.7, Math.sin(a) * 0.8); l.rotation.set(a, a * 2, a); leaves.add(l); }
+  ruzgar.body.add(leaves); ruzgar.swirls = leaves;
+  ruzgar.addFace(makeFace(0.95, { iris: '#1f9c8e', lashes: true, brow: new THREE.MeshStandardMaterial({ color: '#4aa79a' }) }), 0.05, 0.0, 0.52);
+  ruzgar.addArms(RUZM, -0.15, 0.5, 0.05, 0.3, 0.06);
 }
-// Şimşek — a friendly lightning bolt
+// Şimşek — a soft lavender storm cloud with a friendly little lightning bolt
 const simsek = new Char('simsek');
 {
+  const m = new THREE.MeshPhysicalMaterial({ color: '#B7A3F2', roughness: 0.75, sheen: 1, sheenColor: col('#efe6ff'), emissive: col('#7d63d6'), emissiveIntensity: 0.12 });
+  [[0, 0, 0, 0.75], [-0.7, -0.15, -0.05, 0.55], [0.72, -0.12, -0.05, 0.58], [-0.35, 0.48, -0.15, 0.5], [0.38, 0.52, -0.15, 0.52], [-1.15, -0.32, -0.1, 0.36], [1.18, -0.3, -0.1, 0.38], [0, -0.38, 0.22, 0.48]].forEach(([x, y, z, r]) => simsek.body.add(ball(r, m, x, y, z)));
   const s = new THREE.Shape();
-  [[-0.2, 1.05], [0.5, 1.05], [0.12, 0.28], [0.48, 0.28], [-0.32, -1.05], [-0.06, -0.08], [-0.42, -0.08]].forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
+  [[-0.12, 0.5], [0.3, 0.5], [0.06, 0.05], [0.28, 0.05], [-0.2, -0.65], [-0.04, -0.1], [-0.26, -0.1]].forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
   s.closePath();
-  const g = new THREE.ExtrudeGeometry(s, { depth: 0.36, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.09, bevelSegments: 5, curveSegments: 6 }); g.translate(0, 0, -0.18); g.computeVertexNormals();
-  const m = mat('#FFE04A', { emissive: col('#FFC400'), emissiveIntensity: 0.28 });
-  const b = new THREE.Mesh(g, m); b.castShadow = true; simsek.body.add(b);
-  simsek.addFace(makeFace(0.78), 0.1, 0.52, 0.32);
-  simsek.addArms(m, 0.25, 0.45, 0, 0.2, 0.055);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 4 }); g.translate(0, 0, -0.05);
+  const bolt = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#E9D8FF', emissive: col('#9C6BFF'), emissiveIntensity: 0.9 })); bolt.position.set(0.3, -1.15, 0.25); bolt.rotation.z = 0.15; bolt.scale.setScalar(1.35); simsek.body.add(bolt); simsek.bolt = bolt;
+  simsek.addFace(makeFace(0.85, { iris: '#6a3fc4' }), 0, 0.05, 0.72);
+  simsek.addArms(m, 0.0, 1.05, 0.15, 0.26, 0.07);
 }
-// Toprak — the earth: a friendly soil mound with a sprout
+// Toprak — a gentle mossy rock friend with flowers and a sprout
 const toprak = new Char('toprak');
 {
-  const m = mat('#A26B3E', { roughness: 0.75, clearcoat: 0.1, sheen: 0.2 });
-  toprak.body.add(ball(0.92, m, 0, 0.72, 0, 1.18, 0.82, 1));
-  const dm = mat('#86532c', { roughness: 0.9, clearcoat: 0 });
-  [[-0.6, 0.5, 0.62], [0.55, 0.95, 0.6], [0.7, 0.35, 0.55], [-0.3, 1.2, 0.55]].forEach(([x, y, z]) => toprak.body.add(ball(0.1, dm, x, y, z, 1.3, 0.8, 0.5)));
+  const rm = mat('#9C7650', { roughness: 0.85, clearcoat: 0.05, sheen: 0.2 });
+  const rm2 = mat('#86643f', { roughness: 0.9, clearcoat: 0 });
+  const moss = mat('#6FAE3A', { roughness: 0.9, clearcoat: 0, sheen: 0.8, sheenColor: col('#c9f08a') });
+  const r = (g, m, x, y, z, sx, sy, sz) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; o.receiveShadow = true; toprak.body.add(o); return o; };
+  r(rockGeo(1), rm2, 0, 0.62, -0.05, 0.85, 0.66, 0.7);           // body
+  r(rockGeo(2), rm, 0, 1.38, 0.05, 0.68, 0.62, 0.6);              // head
+  r(rockGeo(3), rm2, -0.88, 0.5, 0.15, 0.36, 0.42, 0.36);         // shoulders / fists
+  r(rockGeo(4), rm2, 0.88, 0.5, 0.15, 0.36, 0.42, 0.36);
+  r(rockGeo(5), rm, -0.75, 0.2, 0.55, 0.3, 0.24, 0.3);
+  r(rockGeo(6), rm, 0.75, 0.2, 0.55, 0.3, 0.24, 0.3);
+  [[0, 1.88, -0.05, 0.42, 0.14, 0.4], [-0.45, 1.65, 0.0, 0.2, 0.1, 0.2], [0.5, 1.62, 0.05, 0.22, 0.1, 0.22], [-0.85, 0.85, 0.1, 0.2, 0.08, 0.2], [0.82, 0.88, 0.12, 0.2, 0.08, 0.2], [-0.6, 0.35, 0.62, 0.18, 0.07, 0.15]].forEach(([x, y, z, a, b, c]) => toprak.body.add(ball(1, moss, x, y, z, a, b, c)));
+  const fl = ['#FF8CC6', '#FFE15C', '#ffffff', '#C59BFF'];
+  [[-0.25, 1.96, 0.15], [0.2, 1.98, 0.1], [0.55, 1.7, 0.2], [-0.55, 1.72, 0.18], [0.0, 1.95, 0.3]].forEach(([x, y, z], i) => { toprak.body.add(ball(0.065, mat(fl[i % 4], { roughness: 0.5 }), x, y, z, 1, 0.6, 1)); toprak.body.add(ball(0.03, mat('#ffb703'), x, y + 0.03, z + 0.02)); });
   const lm = mat('#63C34A', { roughness: 0.5 });
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.35, 8), lm); stem.position.set(0, 1.55, 0); toprak.body.add(stem);
-  toprak.body.add(ball(0.17, lm, -0.15, 1.72, 0, 1.4, 0.45, 0.8)); toprak.body.add(ball(0.17, lm, 0.15, 1.76, 0, 1.4, 0.45, 0.8));
-  toprak.body.children.at(-1).rotation.z = 0.5; toprak.body.children.at(-2).rotation.z = -0.5;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.3, 8), lm); stem.position.set(0.05, 2.1, 0); toprak.body.add(stem);
+  const l1 = ball(0.14, lm, -0.08, 2.26, 0, 1.4, 0.45, 0.8); l1.rotation.z = -0.5; toprak.body.add(l1);
+  const l2 = ball(0.14, lm, 0.18, 2.29, 0, 1.4, 0.45, 0.8); l2.rotation.z = 0.5; toprak.body.add(l2);
   const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 18, 0, Math.PI * 2, 0, Math.PI / 2.4), mat('#FAFDFF', { roughness: 0.8, clearcoat: 0, sheen: 1, emissive: col('#dfefff'), emissiveIntensity: 0.15 }));
-  cap.scale.set(1.12, 0.78, 0.97); cap.position.y = 0.74; cap.castShadow = true; toprak.body.add(cap); toprak.cap = cap;
-  toprak.addFace(makeFace(1.15), 0, 0.78, 0.9);
-  toprak.addArms(m, 0.65, 1.02, 0, 0.26, 0.08);
+  cap.scale.set(0.72, 0.5, 0.64); cap.position.y = 1.5; cap.castShadow = true; toprak.body.add(cap); toprak.cap = cap; toprak.capY = 1.5; toprak.capS = [0.72, 0.5, 0.64];
+  toprak.addFace(makeFace(1.05, { iris: '#7a4519', brow: new THREE.MeshStandardMaterial({ color: '#4d3018' }) }), 0, 1.36, 0.56);
+  toprak.addArms(rm2, 0.9, 0.78, 0.05, 0.22, 0.12);
 }
-// Kar — snow: a fluffy snowball with a snowflake crown and a scarf
-const SNOWM = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.55, sheen: 1, sheenColor: col('#cfe7ff'), emissive: col('#e8f3ff'), emissiveIntensity: 0.12 });
+// Kar — a sparkly, fluffy snowflake friend sitting on a little snow pile
+const SNOWM = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.6, sheen: 1, sheenColor: col('#cfe7ff'), emissive: col('#e8f3ff'), emissiveIntensity: 0.14 });
 const ICE = new THREE.MeshPhysicalMaterial({ color: '#bfe8ff', roughness: 0.15, clearcoat: 1, emissive: col('#7cc8ff'), emissiveIntensity: 0.45 });
 function flakeGeo(kind) {
   const parts = [];
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * Math.PI * 2;
     const add = (g) => { g.rotateZ(a); parts.push(g); };
-    if (kind === 0) { // star dendrite
+    if (kind === 0) {
       const arm = new THREE.BoxGeometry(0.06, 0.5, 0.04); arm.translate(0, 0.25, 0); add(arm);
       for (const [y, l] of [[0.22, 0.16], [0.36, 0.11]]) for (const s of [-1, 1]) { const b = new THREE.BoxGeometry(0.04, l, 0.035); b.translate(0, l / 2, 0); b.rotateZ(s * 0.9); b.translate(0, y, 0); add(b); }
       const tip = new THREE.OctahedronGeometry(0.05); tip.translate(0, 0.5, 0); add(tip);
-    } else if (kind === 1) { // hexagonal plate with short arms
+    } else if (kind === 1) {
       const arm = new THREE.BoxGeometry(0.07, 0.46, 0.04); arm.translate(0, 0.23, 0); add(arm);
       const d = new THREE.CylinderGeometry(0.07, 0.07, 0.04, 6); d.rotateX(Math.PI / 2); d.translate(0, 0.42, 0); add(d);
-    } else { // fern
+    } else {
       const arm = new THREE.BoxGeometry(0.045, 0.52, 0.035); arm.translate(0, 0.26, 0); add(arm);
       for (const y of [0.14, 0.24, 0.34, 0.43]) for (const s of [-1, 1]) { const l = 0.2 - y * 0.25; const b = new THREE.BoxGeometry(0.03, l, 0.03); b.translate(0, l / 2, 0); b.rotateZ(s * 1.0); b.translate(0, y, 0); add(b); }
     }
@@ -394,42 +466,68 @@ function flakeGeo(kind) {
 const FLAKE_G = [flakeGeo(0), flakeGeo(1), flakeGeo(2)];
 const kar = new Char('kar');
 {
-  kar.body.add(ball(0.72, SNOWM, 0, 0.78, 0));
-  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; kar.body.add(ball(0.24, SNOWM, Math.cos(a) * 0.6, 0.78 + Math.sin(a) * 0.55 * (i % 2 ? 1 : 0.9), -0.12 - (i % 3) * 0.05)); }
-  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.11, 14, 36), mat('#4AA3FF', { roughness: 0.6 })); scarf.rotation.x = Math.PI / 2 - 0.15; scarf.position.set(0, 0.32, 0.05); scarf.castShadow = true; kar.body.add(scarf);
-  const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.12, 4, 10), scarf.material); tail.position.set(0.36, 0.2, 0.42); tail.rotation.set(-0.3, 0, 0.6); kar.body.add(tail);
-  const crown = new THREE.Mesh(FLAKE_G[0], ICE); crown.scale.setScalar(0.55); crown.position.set(0, 1.62, 0); kar.body.add(crown); kar.crown = crown;
-  kar.addFace(makeFace(1.0), 0, 0.86, 0.72);
-  kar.addArms(SNOWM, 0.6, 0.7, 0, 0.2, 0.07);
-  for (const s of [-1, 1]) kar.body.add(ball(0.17, SNOWM, s * 0.25, 0.08, 0.12, 1.2, 0.55, 1.4));
+  const head = new THREE.Group(); head.position.y = 1.15; kar.body.add(head);
+  head.add(ball(0.5, SNOWM));
+  const crown = new THREE.Group();
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + Math.PI / 2, arm = new THREE.Group(); arm.rotation.z = a - Math.PI / 2;
+    const c = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.3, 6, 12), SNOWM); c.position.y = 0.62; c.castShadow = true; arm.add(c);
+    for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.14, 6, 10), SNOWM); b.position.set(s * 0.13, 0.78, 0); b.rotation.z = -s * 0.8; arm.add(b); }
+    arm.add(ball(0.12, SNOWM, 0, 0.92, 0));
+    crown.add(arm);
+  }
+  crown.position.z = -0.18; head.add(crown); kar.crown = crown;
+  kar.addFace(makeFace(0.95, { iris: '#3b8be0', lashes: true, brow: new THREE.MeshStandardMaterial({ color: '#a9b9cc' }) }), 0, 1.13, 0.47);
+  kar.body.add(ball(0.36, SNOWM, 0, 0.5, 0, 1, 1, 0.9));
+  kar.addArms(SNOWM, 0.68, 0.32, 0.05, 0.22, 0.07);
+  [[0, 0.06, 0.1, 0.55], [-0.45, 0.04, 0.2, 0.32], [0.45, 0.04, 0.25, 0.3], [0.1, 0.04, 0.5, 0.28]].forEach(([x, y, z, r]) => kar.body.add(ball(r, SNOWM, x, y, z, 1, 0.35, 1)));
+  // sparkle dots on the fluff
+  const sp = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  for (let i = 0; i < 14; i++) { const a = hash(i * 3) * Math.PI * 2, e = (hash(i * 5) - 0.5) * 2.4; kar.body.add(ball(0.018, sp, Math.cos(a) * Math.cos(e) * 0.51, 1.15 + Math.sin(e) * 0.51, Math.abs(Math.sin(a) * Math.cos(e)) * 0.51)); }
 }
-// Bulut — the cloud
+// Bulut — a big friendly white cloud, in the same soft style
 const bulut = new Char('bulut');
 {
   const m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.85, sheen: 1, sheenColor: col('#ffffff'), emissive: col('#eef6ff'), emissiveIntensity: 0.18 });
   [[0, 0, 0, 1.3], [-1.2, -0.25, 0, 0.95], [1.25, -0.2, 0, 1.0], [-0.6, 0.72, -0.15, 0.92], [0.62, 0.78, -0.15, 0.95], [-2.0, -0.5, 0, 0.62], [2.05, -0.45, 0, 0.66], [0, -0.55, 0.4, 0.8]].forEach(([x, y, z, r]) => { const b = ball(r, m, x, y, z); b.castShadow = false; bulut.body.add(b); });
-  bulut.addFace(makeFace(1.6), 0, 0.05, 1.3);
+  bulut.addFace(makeFace(1.6, { iris: '#4a7fd6', brow: new THREE.MeshStandardMaterial({ color: '#9fb2c9' }) }), 0, 0.05, 1.3);
+  bulut.addArms(m, -0.3, 1.9, 0.3, 0.3, 0.1);
 }
-// Gökkuşağı — the rainbow, with cloud feet
+// Gökkuşağı — a glowing pastel rainbow with a happy face at the top and a waving hand
 const gok = new Char('gokkusagi');
 {
-  const C = ['#FF5D5D', '#FF9F43', '#FFD93D', '#6BCB77', '#4D96FF', '#9B72CF'];
-  C.forEach((c, i) => { const t = new THREE.Mesh(new THREE.TorusGeometry(1.6 - i * 0.2, 0.105, 14, 72, Math.PI), mat(c, { roughness: 0.35, emissive: col(c), emissiveIntensity: 0.18 })); t.castShadow = true; gok.body.add(t); });
+  const C = ['#FF7B7B', '#FFAE5C', '#FFE066', '#8FE08F', '#7FBCFF', '#BE97FF'];
+  C.forEach((c, i) => { const t = new THREE.Mesh(new THREE.TorusGeometry(1.6 - i * 0.17, 0.095, 14, 72, Math.PI), mat(c, { roughness: 0.35, emissive: col(c), emissiveIntensity: 0.35, transparent: true, opacity: 0.95 })); t.castShadow = true; gok.body.add(t); });
+  const hm = mat('#FFE9A8', { emissive: col('#FFD36E'), emissiveIntensity: 0.3 });
+  const hand = new THREE.Group(); hand.position.set(1.85, 0.25, 0.1); gok.body.add(hand);
+  hand.add(ball(0.17, hm, 0, 0, 0, 1.2, 0.8, 0.6)); for (let k = 0; k < 4; k++) { const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.11, 4, 8), hm); f.position.set(0.12 + k * 0.03, 0.12 - k * 0.07, 0); f.rotation.z = -0.9 - k * 0.15; hand.add(f); }
+  gok.hand = hand;
   const cm = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.85, sheen: 1, emissive: col('#eef6ff'), emissiveIntensity: 0.15 });
-  for (const s of [-1, 1]) [[0, 0, 0.42], [-0.32, -0.08, 0.3], [0.32, -0.08, 0.3]].forEach(([x, y, r]) => gok.body.add(ball(r, cm, s * 1.1 + x, y + 0.05, 0.05)));
-  gok.addFace(makeFace(0.95), 0, 1.28, 0.2);
+  [[0, 0, 0.36], [-0.28, -0.06, 0.26], [0.28, -0.06, 0.26]].forEach(([x, y, r]) => gok.body.add(ball(r, cm, -1.15 + x, y + 0.05, 0.05)));
+  gok.addFace(makeFace(0.9, { iris: '#6a3fc4', lashes: true }), 0, 1.32, 0.16);
 }
-// Ateş — a friendly little flame at a stone ring (always at a safe distance)
+// Ateş — a cheerful little flame kid with flickering flame hair (always at a safe distance)
 const ates = new Char('ates');
 {
-  const m = mat('#FF7A2E', { emissive: col('#FF4D00'), emissiveIntensity: 0.55, roughness: 0.4 });
-  const outer = new THREE.Mesh(teardrop(0.62, 0.95, 1.5), m); outer.position.y = 1.15; outer.castShadow = true; ates.body.add(outer); ates.outer = outer;
-  const inner = new THREE.Mesh(teardrop(0.36, 0.55, 1.4), mat('#FFD23F', { emissive: col('#FFB000'), emissiveIntensity: 0.7 })); inner.position.set(0, 0.85, 0.3); ates.body.add(inner); ates.inner = inner;
-  ates.addFace(makeFace(0.85), 0, 0.95, 0.5);
-  ates.addArms(m, 0.85, 0.5, 0, 0.18, 0.055);
+  const bodyM = mat('#FF8A2A', { emissive: col('#FF5A00'), emissiveIntensity: 0.35, roughness: 0.45 });
+  const faceM = mat('#FFC04D', { emissive: col('#FF9A1A'), emissiveIntensity: 0.4, roughness: 0.45 });
+  const head = ball(0.48, faceM, 0, 1.2, 0); ates.body.add(head);
+  const hair = new THREE.Group(); hair.position.set(0, 1.2, 0);
+  const hc = ['#FF4B1F', '#FF6A1A', '#FF8C1A', '#FFB020'];
+  [[0, 0.35, -0.15, 0.36, 0.75, 0], [-0.32, 0.25, -0.1, 0.27, 0.6, 0.45], [0.32, 0.25, -0.1, 0.27, 0.6, -0.45], [-0.45, -0.05, -0.05, 0.22, 0.5, 0.9], [0.45, -0.05, -0.05, 0.22, 0.5, -0.9], [0.15, 0.4, 0.05, 0.2, 0.55, -0.25], [-0.15, 0.42, 0.02, 0.2, 0.5, 0.3]].forEach(([x, y, z, R, Hh, rz], i) => {
+    const f = new THREE.Mesh(teardrop(R, Hh, 0.9, 24), mat(hc[i % 4], { emissive: col(hc[i % 4]), emissiveIntensity: 0.6, roughness: 0.4 }));
+    f.position.set(x * 0.9, y + Hh * 0.35, z - 0.05); f.rotation.z = rz * 0.8; f.scale.set(1.35, 0.85, 1); f.castShadow = true; hair.add(f);
+  });
+  ates.body.add(hair); ates.outer = hair;
+  ates.addFace(makeFace(0.9, { iris: '#6b3a1c' }), 0, 1.15, 0.43);
+  ates.body.add(ball(0.33, bodyM, 0, 0.5, 0, 1, 1.1, 0.9));
+  ates.addArms(bodyM, 0.7, 0.3, 0.05, 0.2, 0.065);
+  ates.addLegs(bodyM, 0.15, 0.09, 0.12);
+  const spark = new THREE.Mesh(teardrop(0.08, 0.14, 1.5, 16), mat('#FFE37A', { emissive: col('#FFC400'), emissiveIntensity: 1.2 }));
+  ates.arms[1].userData.hand.add(spark); spark.position.set(0, 0.1, 0); spark.scale.setScalar(6); ates.inner = spark;
   const st = mat('#9aa3ad', { roughness: 0.9, clearcoat: 0 });
   ates.stones = new THREE.Group();
-  for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; ates.stones.add(ball(0.2, st, Math.cos(a) * 0.72, 0.1, Math.sin(a) * 0.72, 1.2, 0.7, 1)); }
+  for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; const s = new THREE.Mesh(rockGeo(i + 10, 2), st); s.scale.set(0.24, 0.15, 0.2); s.position.set(Math.cos(a) * 0.8, 0.08, Math.sin(a) * 0.8); s.castShadow = true; ates.stones.add(s); }
   ates.root.add(ates.stones);
 }
 
@@ -547,15 +645,15 @@ const CAM = track([
 const FOV = track([[0, 42], [t2(4), 38], [t2(10), 40], [t2(25.5), 40], [t2(26), 27], [t2(26.8), 26], [t2(27.3), 38], [t2(29.3), 46], [t2(31.2), 42], [DURATION, 40]]);
 // character positions [x, y, z, scale]
 const POS = {
-  gunes: hold([[0, [-2.8, 4.8, -24, 1.7]], [t2(1.8), [-2.8, 9.0, -24, 1.9]], [t2(5.5), [-2.8, 9.0, -24, 1.9]], [t2(6.5), [-12, 15, -26, 1.7]], [t2(21), [-12, 15, -26, 1.7]], [t2(22), [6.5, 8.2, -16, 1.7]], [t2(26.5), [6.5, 8.2, -16, 1.7]], [t2(27), [11, 11, -21, 1.6]], [t2(28.9), [11, 11, -21, 1.6]], [t2(29.3), [6.2, 7.4, -15, 1.6]], [t2(30.6), [6.2, 7.4, -15, 1.6]], [t2(31.2), [4.6, 6.6, -9, 1.3]]]),
-  su: hold([[0, [2.0, -0.15, -3.9, 1]], [t2(14), [2.0, -0.15, -3.9, 1]], [t2(15), [-2.4, -0.1, -3.4, 1]], [t2(23.5), [-2.4, -0.1, -3.4, 1]], [t2(24), [0.4, -0.12, -3.9, 1]], [t2(29), [-1.8, -0.12, -4.0, 1]], [t2(30.5), [-1.8, -0.12, -4.0, 1]], [t2(31), [-2.1, 0, 0.6, 1]]]),
-  ruzgar: hold([[0, [-12, 8, -10, 0]], [t2(5.5), [-12, 8, -10, 0.2]], [t2(6.3), [-3.0, 7.6, -8.5, 1]], [t2(9.5), [-1.2, 8.4, -9.2, 1]], [t2(17), [-1.2, 8.4, -9.2, 1]], [t2(17.8), [-3.4, 2.8, -1.6, 1]], [t2(21), [-3.4, 2.8, -1.6, 1]], [t2(22), [-7, 5, -7, 1]], [t2(30), [-7, 5, -7, 1]], [t2(31), [-4.0, 2.3, -0.3, 0.95]]]),
-  bulut: hold([[0, [3, 9.2, -12, 0]], [t2(6), [3, 9.2, -12, 0.15]], [t2(9.6), [3, 9.2, -12, 1]], [t2(26.5), [3, 9.2, -12, 1]], [t2(27), [1.6, 9.4, -12.5, 1]], [t2(29), [1.6, 9.4, -12.5, 1]], [t2(31), [-4.8, 6.4, -9.5, 0.95]]]),
-  kar: (() => { const pre = hold([[0, [4.4, 8.0, -10.6, 0]], [t2(12), [4.4, 8.0, -10.6, 0]], [t2(12.4), [4.4, 7.7, -10.0, 0.75]]]); const fall = track([[t2(14), [4.4, 7.7, -10.0, 0.75]], [t2(15), [2.2, 4.4, -5.6, 0.85]], [t2(16.2), [-0.4, 1.4, -1.2, 0.95]], [t2(17), [-1.0, 0, 0.9, 1]], [t2(17.5), [-1.0, 0, 0.9, 1]]]); const post = hold([[t2(17.5), [-1.0, 0, 0.9, 1]], [t2(31), [-1.0, 0, 0.9, 1]], [t2(31.4), [-0.1, 0, 1.6, 1]]]); return (t) => (t < t2(14) ? pre(t) : t < t2(17.5) ? fall(t) : post(t)); })(),
-  toprak: hold([[0, [3.0, 0, 0.1, 1]], [t2(31), [2.4, 0, 0.6, 1]]]),
-  ates: hold([[0, [-11, 0.05, -4.5, 1]], [t2(30), [-11, 0.05, -4.5, 1]], [t2(31), [5.4, 0.05, -1.6, 0.9]]]),
-  simsek: hold([[0, [4.6, 9.2, -11.0, 0]], [t2(26.8), [4.6, 9.2, -11.0, 0]], [t2(27.3), [4.6, 9.2, -11.0, 1]], [t2(30), [4.6, 9.2, -11.0, 1]], [t2(31), [3.9, 2.5, -0.3, 0.9]]]),
-  gokkusagi: hold([[0, [0, -0.25, -13, 0]], [t2(29), [0, -0.25, -13, 0]], [t2(29.6), [0, -0.25, -13, 3.0]]]),
+  gunes: hold([[0, [-2.8, 4.8, -24, 1.7]], [t2(1.8), [-2.8, 9.0, -24, 1.9]], [t2(5.5), [-2.8, 9.0, -24, 1.9]], [t2(6.5), [-12, 15, -26, 1.7]], [t2(21), [-12, 15, -26, 1.7]], [t2(22), [6.5, 8.2, -16, 1.7]], [t2(26.5), [6.5, 8.2, -16, 1.7]], [t2(27), [11, 11, -21, 1.6]], [t2(28.9), [11, 11, -21, 1.6]], [t2(29.3), [6.2, 7.4, -15, 1.6]], [t2(30.6), [6.2, 7.4, -15, 1.6]], [t2(31.2), [3.8, 0, 0.3, 0.95]]]),
+  su: hold([[0, [2.0, -0.15, -3.9, 1]], [t2(14), [2.0, -0.15, -3.9, 1]], [t2(15), [-2.4, -0.1, -3.4, 1]], [t2(23.5), [-2.4, -0.1, -3.4, 1]], [t2(24), [0.4, -0.12, -3.9, 1]], [t2(29), [-1.8, -0.12, -4.0, 1]], [t2(30.5), [-1.8, -0.12, -4.0, 1]], [t2(31), [-1.75, 0, 1.3, 1]]]),
+  ruzgar: hold([[0, [-12, 8, -10, 0]], [t2(5.5), [-12, 8, -10, 0.2]], [t2(6.3), [-3.0, 7.6, -8.5, 1]], [t2(9.5), [-1.2, 8.4, -9.2, 1]], [t2(17), [-1.2, 8.4, -9.2, 1]], [t2(17.8), [-3.4, 2.8, -1.6, 1]], [t2(21), [-3.4, 2.8, -1.6, 1]], [t2(22), [-7, 5, -7, 1]], [t2(30), [-7, 5, -7, 1]], [t2(31), [-2.7, 3.5, -1.6, 0.85]]]),
+  bulut: hold([[0, [3, 9.2, -12, 0]], [t2(6), [3, 9.2, -12, 0.15]], [t2(9.6), [3, 9.2, -12, 1]], [t2(26.5), [3, 9.2, -12, 1]], [t2(27), [-0.8, 9.8, -13.5, 1]], [t2(29), [-0.8, 9.8, -13.5, 1]], [t2(31), [1.0, 5.7, -7.5, 0.7]]]),
+  kar: (() => { const pre = hold([[0, [4.4, 8.0, -10.6, 0]], [t2(12), [4.4, 8.0, -10.6, 0]], [t2(12.4), [4.4, 7.7, -10.0, 0.75]]]); const fall = track([[t2(14), [4.4, 7.7, -10.0, 0.75]], [t2(15), [2.2, 4.4, -5.6, 0.85]], [t2(16.2), [-0.4, 1.4, -1.2, 0.95]], [t2(17), [-1.0, 0, 0.9, 1]], [t2(17.5), [-1.0, 0, 0.9, 1]]]); const post = hold([[t2(17.5), [-1.0, 0, 0.9, 1]], [t2(31), [-1.0, 0, 0.9, 1]], [t2(31.4), [1.75, 0, 1.3, 1]]]); return (t) => (t < t2(14) ? pre(t) : t < t2(17.5) ? fall(t) : post(t)); })(),
+  toprak: hold([[0, [3.0, 0, 0.1, 1]], [t2(30.6), [3.0, 0, 0.1, 1]], [t2(31.2), [0, 0, -0.7, 1]]]),
+  ates: hold([[0, [-11, 0.05, -4.5, 1]], [t2(30), [-11, 0.05, -4.5, 1]], [t2(31), [-3.7, 0.05, 0.5, 1]]]),
+  simsek: hold([[0, [4.6, 9.2, -11.0, 0]], [t2(26.8), [4.6, 9.2, -11.0, 0]], [t2(27.3), [4.6, 9.2, -11.0, 1]], [t2(30), [4.6, 9.2, -11.0, 1]], [t2(31), [3.2, 3.7, -1.8, 0.85]]]),
+  gokkusagi: hold([[0, [0, -0.25, -13, 0]], [t2(29), [0, -0.25, -13, 0]], [t2(29.6), [0, -0.25, -13, 3.0]], [t2(30.6), [0, -0.25, -13, 3.0]], [t2(31.2), [0, 0.55, -6.5, 2.3]]]),
 };
 // who sings when (solo stems light up mouths; chorus lines light up everyone)
 const fps = MOUTH.fps;
@@ -589,8 +687,8 @@ function animateChar(c, t, { singing, chorus }) {
   const raw = chorus ? mouthAt('chorus', t) : singing ? mouthAt(c.name, t) : 0;
   const open = clamp((raw - 0.12) * 1.4);
   const f = c.face.userData;
-  f.open.scale.set(1, Math.max(0.05, open), 1);
-  f.open.visible = open > 0.08; f.smile.visible = open <= 0.08;
+  f.open.scale.set(1, 0.42 + open * 0.75, 1);
+  f.open.visible = true; f.smile.visible = false;
   // blink
   const bp = (t + hash(c.name.length * 3.1) * 4) % 3.7;
   const bl = bp < 0.14 ? 1 - Math.sin((bp / 0.14) * Math.PI) * 0.92 : 1;
@@ -673,16 +771,19 @@ window.renderAt = function (t) {
   if (blowing && !(L && L.who === 'ruzgar') && !chorus) { // puffed "fuu" mouth
     const f = ruzgar.face.userData; f.open.visible = true; f.smile.visible = false; f.open.scale.set(0.55, 0.7, 1);
   }
-  kar.crown.rotation.z = t * 0.6;
-  ates.outer.scale.set(1 + Math.sin(t * 9) * 0.04, 1 + Math.sin(t * 7.3) * 0.06, 1);
-  ates.outer.rotation.z = Math.sin(t * 5.1) * 0.06; ates.inner.scale.y = 1 + Math.sin(t * 11) * 0.08;
+  kar.crown.rotation.z = Math.sin(t * 1.1) * 0.12;
+  ates.outer.children.forEach((f, i) => { f.scale.set(1 + Math.sin(t * 9 + i) * 0.05, 1 + Math.sin(t * 7.3 + i * 2) * 0.1, 1); });
+  ates.outer.rotation.z = Math.sin(t * 5.1) * 0.05; ates.inner.scale.set(6, 6 * (1 + Math.sin(t * 11) * 0.15), 6);
+  gok.hand.rotation.z = Math.sin(t * 4) * 0.3;
+  ruzgar.hair.children.forEach((h, i) => (h.rotation.y = Math.sin(t * 1.8 + i * 0.7) * 0.12));
+  gunes.head.rotation.z = Math.sin(t * 0.9) * 0.05;
   // Ateş keeps its distance: a "stay back" wave with both hands in its solo
   if (t > t2(26) && t < t2(27)) for (const a of ates.arms) a.rotation.z = a.userData.side * (1.7 + Math.sin(t * 9) * 0.25);
   // Şimşek: a tiny harmless spark, then a cute "not every time!" head shake
   const sparkT = t2(27, 2.5);
   const sp = t > sparkT ? Math.exp(-(t - sparkT) * 5) * smooth(sparkT, sparkT + 0.05, t) : 0;
   spark.material.opacity = sp; spark.scale.setScalar(0.6 + sp * 0.9);
-  spark.position.copy(simsek.root.position).add(V(0.75, 0.55, 0.4));
+  simsek.arms[1].userData.hand.getWorldPosition(spark.position); spark.position.y += 0.1; spark.position.z += 0.15;
   if (t > sparkT - 0.4 && t < sparkT + 0.3) { const a = simsek.arms[1]; a.rotation.z = 2.4; }
   if (t > t2(28) && t < t2(29)) {
     const u = (t - t2(28)) / (t2(29) - t2(28));
@@ -693,14 +794,14 @@ window.renderAt = function (t) {
   const capAmt = smooth(t2(15), t2(21), t) * (1 - smooth(t2(22.3), t2(24.2), t)) + smooth(t2(31.5), t2(35), t) * 0.35;
   toprak.cap.visible = capAmt > 0.02;
   const ca = clamp(capAmt * 1.15);
-  toprak.cap.scale.set(1.12 * (0.7 + ca * 0.3), 0.78 * ca, 0.97 * (0.7 + ca * 0.3));
-  toprak.cap.position.y = 0.74 + (1 - ca) * 0.5;
+  toprak.cap.scale.set(toprak.capS[0] * (0.7 + ca * 0.3), toprak.capS[1] * ca, toprak.capS[2] * (0.7 + ca * 0.3));
+  toprak.cap.position.y = toprak.capY + (1 - ca) * 0.3;
   {
     const on = smooth(t2(22.3), t2(22.8), t) * (1 - smooth(t2(24.3), t2(24.8), t));
     for (let i = 0; i < 10; i++) {
       const per = 0.7, ph = ((t + hash(i) * per) % per) / per;
       const a = (i / 10) * Math.PI * 2;
-      dummy.position.set(toprak.root.position.x + Math.cos(a) * 0.95, 0.85 - ph * 0.85, toprak.root.position.z + Math.sin(a) * 0.75 + 0.1);
+      dummy.position.set(toprak.root.position.x + Math.cos(a) * 0.7, 1.55 - ph * 1.5, toprak.root.position.z + Math.sin(a) * 0.6 + 0.1);
       dummy.scale.setScalar(on * (1 - ph * 0.3)); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); drips.setMatrixAt(i, dummy.matrix);
     }
     drips.instanceMatrix.needsUpdate = true;
