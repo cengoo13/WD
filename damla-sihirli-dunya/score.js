@@ -120,11 +120,11 @@
   const captions = [
     { t: T(0, 1), end: T(1, 3), text: 'Bir varmış, bir yokmuş...', x: 140, y: 120, rot: -0.03, size: 64 },
     { t: T(4, 1), end: T(5, 3.4), text: 'Cesur bir kız varmış: adı Damla\'ymış.', x: 130, y: 110, rot: -0.03, size: 58 },
-    { t: T(6, 0), end: T(7, 3.4), text: 'Kırmızı pelerinini ve fenerini hiç bırakmazmış.', x: 120, y: 110, rot: 0.025, size: 54 },
-    { t: T(8, 1), end: T(9, 3.4), text: 'Bir gece, minik bir ışık ona göz kırpmış.', x: 130, y: 110, rot: -0.025, size: 56 },
-    { t: T(10, 0), end: T(11, 3.4), text: '"Benimle gel!" demiş Işıltı.', x: 180, y: 110, rot: 0.03, size: 60 },
+    { t: T(6, 0), end: T(7, 3.4), text: 'Kırmızı pelerini ve sihirli asası hep yanındaymış.', x: 120, y: 110, rot: 0.025, size: 54 },
+    { t: T(8, 1), end: T(9, 3.4), text: 'Bir gün, minik bir kuş ona şarkı söylemiş.', x: 130, y: 110, rot: -0.025, size: 56 },
+    { t: T(10, 0), end: T(11, 3.4), text: '"Benimle gel!" demiş Pıtır.', x: 180, y: 110, rot: 0.03, size: 60 },
     { t: T(12, 1), end: T(13, 3.4), text: 'Kara bir büyü, şatonun bütün renklerini çalmış.', x: 110, y: 100, rot: -0.02, size: 54 },
-    { t: T(14, 1), end: T(15, 3.4), text: 'Damla korkmamış. Fenerini havaya kaldırmış!', x: 120, y: 100, rot: 0.025, size: 56 },
+    { t: T(14, 1), end: T(15, 3.4), text: 'Damla korkmamış. Asasını havaya kaldırmış!', x: 120, y: 100, rot: 0.025, size: 56 },
     { t: T(18, 2), end: T(20, 3.4), text: 'Büyü bozulmuş! Renkler geri gelmiş!', x: 220, y: 100, rot: -0.03, size: 64 },
   ];
   const counts = ['Bir!', 'İki!', 'Üç!'];
